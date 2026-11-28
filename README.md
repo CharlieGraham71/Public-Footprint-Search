@@ -75,6 +75,7 @@ Death notices and graves
 
 Type numbers to open (like 1 4 7), 'all' for everything, or Enter to go back: 26 28
 Opening Ryerson Index
+  Copied 'Citizen'. Click the site's search box and press Ctrl+V.
 Opening Trove newspapers
 ```
 
