@@ -1,0 +1,747 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Public Footprint Search</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@600;700&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* Layout idea: one search bar on top, then groups of link tiles in a responsive grid. */
+:root {
+  --bg: #f1f4f3;
+  --surface: #ffffff;
+  --ink: #15211e;
+  --muted: #586a65;
+  --line: #d3dbd8;
+  --accent: #0b6e5f;
+  --accent-ink: #ffffff;
+  --note: #7a4f00;
+  --note-bg: #fbefd2;
+  --font-display: "Archivo", "Arial Narrow", Arial, sans-serif;
+  --font-body: "IBM Plex Sans", "Segoe UI", Helvetica, Arial, sans-serif;
+  --font-mono: "IBM Plex Mono", Consolas, "Courier New", monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: #0f1715;
+    --surface: #18231f;
+    --ink: #e5eeeb;
+    --muted: #94a6a1;
+    --line: #2b3b36;
+    --accent: #4fd1b5;
+    --accent-ink: #06241e;
+    --note: #f2c76a;
+    --note-bg: #3a2f12;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0f1715;
+  --surface: #18231f;
+  --ink: #e5eeeb;
+  --muted: #94a6a1;
+  --line: #2b3b36;
+  --accent: #4fd1b5;
+  --accent-ink: #06241e;
+  --note: #f2c76a;
+  --note-bg: #3a2f12;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-body);
+  font-size: 16px;
+  line-height: 1.5;
+}
+.wrap {
+  max-width: 1040px;
+  margin: 0 auto;
+  padding: 28px 16px 48px;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+header { display: flex; flex-direction: column; gap: 6px; }
+h1 {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 1.9rem;
+  line-height: 1.15;
+  margin: 0;
+  text-wrap: balance;
+}
+.lede { margin: 0; color: var(--muted); max-width: 65ch; }
+.panel {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+label.field { font-weight: 600; }
+.row { display: flex; flex-wrap: wrap; gap: 10px; }
+#query, .textbox {
+  flex: 1 1 260px;
+  min-width: 0;
+  font-family: var(--font-mono);
+  font-size: 1.05rem;
+  padding: 12px 14px;
+  color: var(--ink);
+  background: var(--bg);
+  border: 2px solid var(--line);
+  border-radius: 8px;
+}
+#query:focus-visible, .textbox:focus-visible, button:focus-visible, a:focus-visible, summary:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+.seg {
+  display: flex;
+  border: 2px solid var(--line);
+  border-radius: 8px;
+  overflow: hidden;
+}
+.seg button {
+  font: inherit;
+  font-weight: 500;
+  padding: 10px 16px;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  cursor: pointer;
+}
+.seg button + button { border-left: 2px solid var(--line); }
+.seg button[aria-pressed="true"] {
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-weight: 600;
+}
+.tabs { display: flex; flex-wrap: wrap; gap: 8px; }
+.tabs button {
+  font: inherit;
+  font-weight: 600;
+  padding: 10px 18px;
+  border: 2px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--ink);
+  cursor: pointer;
+}
+.tabs button[aria-pressed="true"] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+}
+.view { display: flex; flex-direction: column; gap: 24px; }
+.view[hidden] { display: none; }
+#dirlist { display: flex; flex-direction: column; gap: 8px; }
+#dirlist details {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+#dirlist summary {
+  cursor: pointer;
+  padding: 12px 14px;
+  font-weight: 600;
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+#dirlist summary .count { color: var(--muted); font-weight: 400; font-variant-numeric: tabular-nums; }
+#dirlist details .grid {
+  padding: 4px 14px 14px;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+}
+#dirlist a.tile { background: var(--bg); }
+.status { margin: 0; color: var(--muted); font-size: 0.95rem; }
+.status strong { color: var(--ink); }
+.hint {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--note-bg);
+  color: var(--note);
+  font-size: 0.95rem;
+}
+.linkbtn {
+  font: inherit;
+  color: var(--accent);
+  background: none;
+  border: 0;
+  padding: 0;
+  text-decoration: underline;
+  cursor: pointer;
+}
+#results { display: flex; flex-direction: column; gap: 26px; }
+section.group { display: flex; flex-direction: column; gap: 10px; }
+.group h2 {
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 1.15rem;
+  margin: 0;
+}
+.group p.about { margin: 0; color: var(--muted); font-size: 0.95rem; max-width: 65ch; }
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 10px;
+}
+a.tile {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: 12px 14px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--accent);
+  border-radius: 8px;
+  color: var(--ink);
+  text-decoration: none;
+}
+a.tile:hover { border-color: var(--accent); }
+.tile .site { font-weight: 600; overflow-wrap: anywhere; }
+.tile .site::after { content: " \2197"; color: var(--accent); }
+.tile .what { color: var(--muted); font-size: 0.875rem; overflow-wrap: anywhere; }
+.tile .tag {
+  align-self: flex-start;
+  margin-top: 4px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--note-bg);
+  color: var(--note);
+  font-size: 0.78rem;
+  font-weight: 500;
+}
+footer {
+  border-top: 1px solid var(--line);
+  padding-top: 16px;
+  color: var(--muted);
+  font-size: 0.9rem;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+footer p { margin: 0; max-width: 70ch; }
+footer a { color: var(--accent); }
+@media (max-width: 420px) {
+  h1 { font-size: 1.5rem; }
+  .seg { width: 100%; }
+  .seg button { flex: 1; padding: 10px 8px; }
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Public Footprint Search</h1>
+    <p class="lede">Type a name, username or email address. Each tile opens a ready-made search on a well-known public site. The second tab holds the full awesome-osint directory to browse. Nothing you type leaves this page until you click a tile.</p>
+  </header>
+
+  <div class="tabs" role="group" aria-label="View">
+    <button type="button" id="tab-searches" aria-pressed="true">One-click searches</button>
+    <button type="button" id="tab-directory" aria-pressed="false">Full directory</button>
+  </div>
+
+  <div id="view-searches" class="view">
+  <form class="panel" id="form" autocomplete="off">
+    <label class="field" for="query">What do you want to look up?</label>
+    <div class="row">
+      <input id="query" type="text" value="johndoe" spellcheck="false" autocapitalize="off" aria-describedby="status">
+      <div class="seg" role="group" aria-label="Type of search">
+        <button type="button" id="type-name" data-type="name" aria-pressed="false">Name</button>
+        <button type="button" id="type-username" data-type="username" aria-pressed="true">Username</button>
+        <button type="button" id="type-email" data-type="email" aria-pressed="false">Email</button>
+      </div>
+    </div>
+    <p class="status" id="status"></p>
+    <p class="hint" id="hint" hidden></p>
+  </form>
+
+  <div id="results" aria-live="polite"></div>
+  </div>
+
+  <div id="view-directory" class="view" hidden>
+    <div class="panel">
+      <label class="field" for="dirfilter">Search the directory</label>
+      <div class="row">
+        <input id="dirfilter" class="textbox" type="text" placeholder="Try telegram, email or breach" spellcheck="false" autocapitalize="off" autocomplete="off" aria-describedby="dirstatus">
+      </div>
+      <p class="status" id="dirstatus">Loading the directory.</p>
+    </div>
+    <div id="dirlist"></div>
+  </div>
+
+  <footer>
+    <p>This page builds the searches but does not run them or check the results. A match on a username means someone uses that name on that site. It may not be the person you have in mind.</p>
+    <p>Use it on yourself, your business, or someone who has asked you to. The directory's people-search, phone and vehicle sections are left out on purpose.</p>
+    <p>The one-click searches are a hand-picked set and are not taken from the directory. The directory tab is copied from <a href="https://github.com/jivoi/awesome-osint" target="_blank" rel="noopener">jivoi/awesome-osint</a> on GitHub as it stood on 28 November 2026, under the <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA 4.0</a> licence. Being listed does not mean a tool has been checked or still works.</p>
+  </footer>
+</div>
+
+<script>
+(function () {
+  var enc = encodeURIComponent;
+  function quoted(q) { return enc('"' + q + '"'); }
+
+  var FREEMAIL = ["gmail.com", "googlemail.com", "outlook.com", "hotmail.com", "live.com", "live.com.au",
+    "yahoo.com", "yahoo.com.au", "icloud.com", "me.com", "bigpond.com", "bigpond.net.au", "optusnet.com.au",
+    "proton.me", "protonmail.com", "aol.com", "msn.com", "gmx.com", "mail.com", "tpg.com.au", "iinet.net.au"];
+
+  var LOGIN = "Needs a login";
+  var PASTE = "Copied for you. Press Ctrl+V";
+  var SURNAME = "Surname copied. Press Ctrl+V";
+  var PAID = "Some records need payment";
+
+  function engines(q) {
+    return [
+      { site: "Google", what: "Exact phrase", url: "https://www.google.com/search?q=" + quoted(q) },
+      { site: "Bing", what: "Exact phrase", url: "https://www.bing.com/search?q=" + quoted(q) },
+      { site: "DuckDuckGo", what: "Exact phrase", url: "https://duckduckgo.com/?q=" + quoted(q) },
+      { site: "Yandex", what: "Exact phrase", url: "https://yandex.com/search/?text=" + quoted(q) }
+    ];
+  }
+
+  function buildUsername(raw) {
+    var u = raw.replace(/^@+/, "");
+    var e = enc(u);
+    return [
+      {
+        title: "Profile pages",
+        about: "Goes straight to where a profile with this username would be. A “not found” page means nobody has it there.",
+        links: [
+          { site: "Instagram", what: "instagram.com/" + u, url: "https://www.instagram.com/" + e + "/" },
+          { site: "Facebook", what: "facebook.com/" + u, url: "https://www.facebook.com/" + e },
+          { site: "TikTok", what: "tiktok.com/@" + u, url: "https://www.tiktok.com/@" + e },
+          { site: "YouTube", what: "youtube.com/@" + u, url: "https://www.youtube.com/@" + e },
+          { site: "X (Twitter)", what: "x.com/" + u, url: "https://x.com/" + e },
+          { site: "Snapchat", what: "snapchat.com/add/" + u, url: "https://www.snapchat.com/add/" + e },
+          { site: "LinkedIn", what: "linkedin.com/in/" + u, url: "https://www.linkedin.com/in/" + e, tag: LOGIN },
+          { site: "Threads", what: "threads.net/@" + u, url: "https://www.threads.net/@" + e },
+          { site: "Reddit", what: "reddit.com/user/" + u, url: "https://www.reddit.com/user/" + e },
+          { site: "Pinterest", what: "pinterest.com/" + u, url: "https://www.pinterest.com/" + e + "/" },
+          { site: "Telegram", what: "t.me/" + u, url: "https://t.me/" + e },
+          { site: "Twitch", what: "twitch.tv/" + u, url: "https://www.twitch.tv/" + e },
+          { site: "Steam", what: "steamcommunity.com/id/" + u, url: "https://steamcommunity.com/id/" + e },
+          { site: "GitHub", what: "github.com/" + u, url: "https://github.com/" + e },
+          { site: "Medium", what: "medium.com/@" + u, url: "https://medium.com/@" + e },
+          { site: "SoundCloud", what: "soundcloud.com/" + u, url: "https://soundcloud.com/" + e },
+          { site: "GitLab", what: "gitlab.com/" + u, url: "https://gitlab.com/" + e },
+          { site: "Linktree", what: "linktr.ee/" + u, url: "https://linktr.ee/" + e }
+        ]
+      },
+      {
+        title: "Username checker",
+        about: "Tests one username against hundreds of sites in a single go and lists where an account exists.",
+        links: [
+          { site: "WhatsMyName", what: "Checks 600+ sites", url: "https://whatsmyname.app/", tag: PASTE, copy: u }
+        ]
+      },
+      {
+        title: "Search engines",
+        about: "Finds mentions of the username anywhere on the web, such as forum posts and comments.",
+        links: engines(u)
+      }
+    ];
+  }
+
+  function buildName(n) {
+    var q = quoted(n);
+    var e = enc(n);
+    var parts = n.split(" ");
+    var last = parts[parts.length - 1];
+    var first = parts.slice(0, -1).join(" ");
+    return [
+      {
+        title: "Search engines",
+        about: "The name is put in quotes so results must contain it exactly.",
+        links: engines(n).concat([
+          { site: "Google News", what: "News stories", url: "https://news.google.com/search?q=" + q },
+          { site: "Google Images", what: "Photos", url: "https://www.google.com/search?tbm=isch&q=" + q },
+          { site: "Google PDFs", what: "Documents that mention the name", url: "https://www.google.com/search?q=" + q + enc(" filetype:pdf") }
+        ])
+      },
+      {
+        title: "Social media",
+        about: "People searches on the popular networks, most used first. Where a network has no open search, the tile goes through Google.",
+        links: [
+          { site: "Instagram", what: "Through Google", url: "https://www.google.com/search?q=" + enc("site:instagram.com ") + q },
+          { site: "Facebook", what: "People search", url: "https://www.facebook.com/search/people/?q=" + e, tag: LOGIN },
+          { site: "TikTok", what: "Account search", url: "https://www.tiktok.com/search/user?q=" + e },
+          { site: "YouTube", what: "Videos and channels", url: "https://www.youtube.com/results?search_query=" + q },
+          { site: "X (Twitter)", what: "Account search", url: "https://x.com/search?q=" + q + "&f=user", tag: LOGIN },
+          { site: "Snapchat", what: "Through Google", url: "https://www.google.com/search?q=" + enc("site:snapchat.com ") + q },
+          { site: "LinkedIn", what: "People search", url: "https://www.linkedin.com/search/results/people/?keywords=" + e, tag: LOGIN },
+          { site: "Threads", what: "Account search", url: "https://www.threads.net/search?q=" + e, tag: LOGIN },
+          { site: "Reddit", what: "Posts and comments", url: "https://www.reddit.com/search/?q=" + q },
+          { site: "Pinterest", what: "People search", url: "https://www.pinterest.com/search/users/?q=" + e },
+          { site: "Telegram", what: "Through Google", url: "https://www.google.com/search?q=" + enc("site:t.me ") + q },
+          { site: "Twitch", what: "Channel search", url: "https://www.twitch.tv/search?term=" + e },
+          { site: "Steam", what: "Player search", url: "https://steamcommunity.com/search/users/#text=" + e },
+          { site: "GitHub", what: "User search", url: "https://github.com/search?q=" + e + "&type=users" },
+          { site: "Medium", what: "People search", url: "https://medium.com/search/users?q=" + e },
+          { site: "SoundCloud", what: "People search", url: "https://soundcloud.com/search/people?q=" + e },
+          { site: "GitLab", what: "User search", url: "https://gitlab.com/search?scope=users&search=" + e, tag: LOGIN },
+          { site: "Linktree", what: "Through Google", url: "https://www.google.com/search?q=" + enc("site:linktr.ee ") + q }
+        ]
+      },
+      {
+        title: "Death notices and graves",
+        about: "For family history, or to check whether someone has died. These cover Australian death notices, cemeteries and old newspapers.",
+        links: [
+          { site: "Ryerson Index", what: "Australian death notices since 1803", url: "https://ryersonindex.org/search.php", tag: SURNAME, copy: last },
+          { site: "Australian Cemeteries Index", what: "Headstones and inscriptions", url: "https://austcemindex.com/", tag: SURNAME, copy: last },
+          { site: "Trove newspapers", what: "National Library newspaper archive", url: "https://trove.nla.gov.au/search/category/newspapers?keyword=" + q },
+          { site: "Find a Grave", what: "Graves worldwide", url: "https://www.findagrave.com/memorial/search?firstname=" + enc(first) + "&lastname=" + enc(last) },
+          { site: "BillionGraves", what: "Headstone photos", url: "https://billiongraves.com/search/results?given_names=" + enc(first) + "&family_names=" + enc(last) },
+          { site: "Facebook notices", what: "Public posts, through Google", url: "https://www.google.com/search?q=" + enc("site:facebook.com ") + q + enc(' funeral OR "passed away" OR "rest in peace"') },
+          { site: "Google obituaries", what: "Obituaries and funeral notices", url: "https://www.google.com/search?q=" + q + enc(' obituary OR funeral OR "death notice"') }
+        ]
+      },
+      {
+        title: "Family trees and history",
+        about: "Family tree sites where other people may already have researched this person.",
+        links: [
+          { site: "FamilySearch", what: "Free family history records", url: "https://www.familysearch.org/en/search/record/results?q.givenName=" + enc(first) + "&q.surname=" + enc(last), tag: LOGIN },
+          { site: "Ancestry", what: "Records and family trees", url: "https://www.ancestry.com.au/search/?name=" + enc(first) + "_" + enc(last), tag: PAID },
+          { site: "Findmypast", what: "Records and newspapers", url: "https://www.findmypast.com.au/search/results?firstname=" + enc(first) + "&lastname=" + enc(last), tag: PAID },
+          { site: "WikiTree", what: "Free shared family tree", url: "https://www.wikitree.com/wiki/Special:SearchPerson?wpFirst=" + enc(first) + "&wpLast=" + enc(last) },
+          { site: "Geni", what: "Shared world family tree", url: "https://www.geni.com/search?search_type=people&names=" + e },
+          { site: "MyHeritage", what: "Records and family trees", url: "https://www.myheritage.com/research", tag: PASTE, copy: n },
+          { site: "Google family trees", what: "Family tree and genealogy pages", url: "https://www.google.com/search?q=" + q + enc(' "family tree" OR genealogy OR ancestors') }
+        ]
+      },
+      {
+        title: "Australian records",
+        about: "Official births, deaths and marriages indexes for each state, plus immigration and war service records. Recent records are closed for privacy, so these work best for people born before about 1925.",
+        links: [
+          { site: "NSW", what: "Births, deaths and marriages", url: "https://www.nsw.gov.au/family-and-relationships/family-history-search", tag: SURNAME, copy: last },
+          { site: "Victoria", what: "Births, deaths and marriages", url: "https://www.bdm.vic.gov.au/research-and-family-history/search-your-family-history", tag: SURNAME, copy: last },
+          { site: "Queensland", what: "Births, deaths and marriages", url: "https://www.familyhistory.bdm.qld.gov.au/", tag: SURNAME, copy: last },
+          { site: "South Australia", what: "Genealogy SA database", url: "https://www.genealogysa.org.au/resources/online-database-search", tag: SURNAME, copy: last },
+          { site: "Western Australia", what: "Births, deaths and marriages", url: "https://www.wa.gov.au/organisation/department-of-justice/online-index-search-tool", tag: SURNAME, copy: last },
+          { site: "Tasmania", what: "Tasmanian Names Index", url: "https://librariestas.ent.sirsidynix.net.au/client/en_AU/names/search/results?qu=" + e },
+          { site: "National Archives", what: "Immigration and service records", url: "https://recordsearch.naa.gov.au/", tag: SURNAME, copy: last },
+          { site: "Australian War Memorial", what: "People who served", url: "https://www.awm.gov.au/advanced-search/people?people_preferred_name=" + e }
+        ]
+      },
+      {
+        title: "Business records",
+        about: "Useful when the name is a business or someone who runs one.",
+        links: [
+          { site: "ABN Lookup", what: "Australian business register", url: "https://abr.business.gov.au/Search/ResultsActive?SearchText=" + e },
+          { site: "OpenCorporates", what: "Companies worldwide", url: "https://opencorporates.com/companies?q=" + e },
+          { site: "OpenCorporates officers", what: "Company directors", url: "https://opencorporates.com/officers?q=" + e }
+        ]
+      }
+    ];
+  }
+
+  function buildEmail(addr) {
+    var e = enc(addr);
+    var parts = addr.split("@");
+    var domain = (parts[1] || "").toLowerCase();
+    var d = enc(domain);
+    var groups = [
+      {
+        title: "Data breach checks",
+        about: "Shows whether this address has turned up in a known leak. If it has, change the password on that account.",
+        links: [
+          { site: "Have I Been Pwned", what: "Known breaches", url: "https://haveibeenpwned.com/account/" + e },
+          { site: "Mozilla Monitor", what: "Known breaches", url: "https://monitor.mozilla.org/", tag: PASTE, copy: addr },
+          { site: "Intelligence X", what: "Leaks and pastes", url: "https://intelx.io/?s=" + e }
+        ]
+      },
+      {
+        title: "Where the address appears",
+        about: "Finds pages and accounts that show this address publicly.",
+        links: engines(addr).concat([
+          { site: "Epieos", what: "Accounts tied to the address", url: "https://epieos.com/?q=" + e + "&t=email" },
+          { site: "GitHub commits", what: "Code saved under this address", url: "https://github.com/search?q=" + e + "&type=commits", tag: LOGIN }
+        ])
+      }
+    ];
+    if (domain && FREEMAIL.indexOf(domain) === -1) {
+      groups.push({
+        title: "The domain " + domain,
+        about: "This address is on its own domain, so the domain has public records too.",
+        links: [
+          { site: "who.is", what: "Registration record", url: "https://who.is/whois/" + d },
+          { site: "MXToolbox", what: "Mail server setup", url: "https://mxtoolbox.com/SuperTool.aspx?action=" + enc("mx:" + domain) + "&run=toolpage" },
+          { site: "crt.sh", what: "Security certificates issued", url: "https://crt.sh/?q=" + d },
+          { site: "urlscan.io", what: "Past scans of the site", url: "https://urlscan.io/search/#" + enc("domain:" + domain) },
+          { site: "Wayback Machine", what: "Old copies of the site", url: "https://web.archive.org/web/*/" + d },
+          { site: "Google", what: "Pages on the site", url: "https://www.google.com/search?q=" + enc("site:" + domain) }
+        ]
+      });
+    }
+    return groups;
+  }
+
+  var input = document.getElementById("query");
+  var status = document.getElementById("status");
+  var hint = document.getElementById("hint");
+  var results = document.getElementById("results");
+  var buttons = Array.prototype.slice.call(document.querySelectorAll(".seg button"));
+  var type = "username";
+  var manual = false;
+  var isExample = true;
+
+  function detect(v) {
+    if (v.indexOf("@") > 0 && v.indexOf(" ") === -1 && /\.[a-z]{2,}$/i.test(v)) return "email";
+    if (v.indexOf(" ") !== -1) return "name";
+    return "username";
+  }
+
+  function setType(t) {
+    type = t;
+    buttons.forEach(function (b) {
+      b.setAttribute("aria-pressed", b.getAttribute("data-type") === t ? "true" : "false");
+    });
+  }
+
+  function showHint(text, action) {
+    hint.textContent = "";
+    if (!text) { hint.hidden = true; return; }
+    hint.appendChild(document.createTextNode(text + " "));
+    if (action) {
+      var b = document.createElement("button");
+      b.type = "button";
+      b.className = "linkbtn";
+      b.textContent = action.label;
+      b.addEventListener("click", action.run);
+      hint.appendChild(b);
+    }
+    hint.hidden = false;
+  }
+
+  function render() {
+    var v = input.value.trim().replace(/\s+/g, " ");
+    results.textContent = "";
+    showHint("");
+
+    if (!v) {
+      status.textContent = "Type something above to build the searches.";
+      return;
+    }
+    if (!manual) setType(detect(v));
+
+    var groups;
+    if (type === "email") {
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v)) {
+        status.textContent = "";
+        showHint("That does not look like a full email address. It needs a name, an @ and a domain, like name@example.com.");
+        return;
+      }
+      groups = buildEmail(v);
+      var local = v.split("@")[0];
+      showHint("People often reuse the part before the @ as a username.", {
+        label: "Search “" + local + "” as a username",
+        run: function () { input.value = local; manual = false; isExample = false; render(); }
+      });
+    } else if (type === "username") {
+      if (v.indexOf(" ") !== -1) {
+        status.textContent = "";
+        showHint("Usernames cannot contain spaces.", {
+          label: "Search it as a name instead",
+          run: function () { manual = true; setType("name"); render(); }
+        });
+        return;
+      }
+      groups = buildUsername(v);
+    } else {
+      groups = buildName(v);
+    }
+
+    var count = 0;
+    groups.forEach(function (g) {
+      var sec = document.createElement("section");
+      sec.className = "group";
+      var h = document.createElement("h2");
+      h.textContent = g.title;
+      var p = document.createElement("p");
+      p.className = "about";
+      p.textContent = g.about;
+      var grid = document.createElement("div");
+      grid.className = "grid";
+      g.links.forEach(function (l) {
+        count++;
+        var a = document.createElement("a");
+        a.className = "tile";
+        a.href = l.url;
+        a.target = "_blank";
+        a.rel = "noopener noreferrer";
+        var s = document.createElement("span");
+        s.className = "site";
+        s.textContent = l.site;
+        var w = document.createElement("span");
+        w.className = "what";
+        w.textContent = l.what;
+        a.appendChild(s);
+        a.appendChild(w);
+        if (l.copy) {
+          (function (text) {
+            a.addEventListener("click", function () {
+              try { navigator.clipboard.writeText(text).catch(function () {}); } catch (err) {}
+            });
+          })(l.copy);
+        }
+        if (l.tag) {
+          var t = document.createElement("span");
+          t.className = "tag";
+          t.textContent = l.tag;
+          a.appendChild(t);
+        }
+        grid.appendChild(a);
+      });
+      sec.appendChild(h);
+      sec.appendChild(p);
+      sec.appendChild(grid);
+      results.appendChild(sec);
+    });
+
+    var label = type === "email" ? "the email" : type === "name" ? "the name" : "the username";
+    status.textContent = "";
+    var strong = document.createElement("strong");
+    strong.textContent = count + " searches ready";
+    status.appendChild(strong);
+    status.appendChild(document.createTextNode(" for " + label + " “" + v + "”." +
+      (isExample ? " This is an example. Replace it with your own. Type a first and last name to get the name searches." : "")));
+  }
+
+  function remember() {
+    try {
+      localStorage.setItem("footprint-last", JSON.stringify({ q: input.value, type: type, manual: manual }));
+    } catch (err) {}
+  }
+  try {
+    var saved = JSON.parse(localStorage.getItem("footprint-last") || "null");
+    if (saved && typeof saved.q === "string" && saved.q.trim()) {
+      input.value = saved.q.slice(0, 200);
+      isExample = false;
+      if (saved.manual && /^(name|username|email)$/.test(saved.type)) { manual = true; setType(saved.type); }
+    }
+  } catch (err) {}
+
+  input.addEventListener("input", function () {
+    isExample = false;
+    if (!input.value.trim()) manual = false;
+    render();
+    remember();
+  });
+  input.addEventListener("focus", function () {
+    if (isExample) input.select();
+  });
+  buttons.forEach(function (b) {
+    b.addEventListener("click", function () {
+      manual = true;
+      setType(b.getAttribute("data-type"));
+      render();
+      remember();
+    });
+  });
+  document.getElementById("form").addEventListener("submit", function (ev) { ev.preventDefault(); });
+
+  render();
+
+  // ---- view switch
+  var tabS = document.getElementById("tab-searches");
+  var tabD = document.getElementById("tab-directory");
+  var viewS = document.getElementById("view-searches");
+  var viewD = document.getElementById("view-directory");
+  function show(which) {
+    var dirOn = which === "directory";
+    viewS.hidden = dirOn;
+    viewD.hidden = !dirOn;
+    tabS.setAttribute("aria-pressed", dirOn ? "false" : "true");
+    tabD.setAttribute("aria-pressed", dirOn ? "true" : "false");
+  }
+  tabS.addEventListener("click", function () { show("searches"); });
+  tabD.addEventListener("click", function () { show("directory"); });
+
+  // ---- full directory
+  var dirData = null;
+  var dirFilter = document.getElementById("dirfilter");
+  var dirStatus = document.getElementById("dirstatus");
+  var dirList = document.getElementById("dirlist");
+
+  function renderDirectory() {
+    if (!dirData) return;
+    var words = dirFilter.value.toLowerCase().split(/\s+/).filter(Boolean);
+    dirList.textContent = "";
+    var shown = 0, cats = 0;
+    dirData.forEach(function (c) {
+      var links = c.links;
+      if (words.length) {
+        links = links.filter(function (l) {
+          var text = (c.category + " " + l.name + " " + l.desc).toLowerCase();
+          return words.every(function (w) { return text.indexOf(w) !== -1; });
+        });
+      }
+      if (!links.length) return;
+      cats++;
+      shown += links.length;
+      var det = document.createElement("details");
+      if (words.length) det.open = true;
+      var sum = document.createElement("summary");
+      var nm = document.createElement("span");
+      nm.textContent = c.category;
+      var ct = document.createElement("span");
+      ct.className = "count";
+      ct.textContent = links.length;
+      sum.appendChild(nm);
+      sum.appendChild(ct);
+      var grid = document.createElement("div");
+      grid.className = "grid";
+      links.forEach(function (l) {
+        if (!/^https?:\/\//i.test(l.url)) return;
+        var a = document.createElement("a");
+        a.className = "tile";
+        a.href = l.url;
+        a.target = "_blank";
+        a.rel = "noopener noreferrer";
+        var s = document.createElement("span");
+        s.className = "site";
+        s.textContent = l.name;
+        var w = document.createElement("span");
+        w.className = "what";
+        w.textContent = l.desc;
+        a.appendChild(s);
+        a.appendChild(w);
+        grid.appendChild(a);
+      });
+      det.appendChild(sum);
+      det.appendChild(grid);
+      dirList.appendChild(det);
+    });
+    if (words.length) {
+      dirStatus.textContent = shown ? shown + " links match, in " + cats + " categories." :
+        "Nothing matches. Try a shorter or different word.";
+    } else {
+      dirStatus.textContent = shown + " links in " + cats + " categories. Click a category to open it.";
+    }
+  }
+
+  dirFilter.addEventListener("input", renderDirectory);
+  fetch("directory.json")
+    .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+    .then(function (data) {
+      dirData = data;
+      var total = data.reduce(function (n, c) { return n + c.links.length; }, 0);
+      tabD.textContent = "Full directory (" + total.toLocaleString() + " links)";
+      renderDirectory();
+    })
+    .catch(function () {
+      dirStatus.textContent = "The directory could not be loaded. Reload the page to try again.";
+    });
+})();
+</script>
+</body>
+</html>
